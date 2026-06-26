@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: wellnest
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/wellnest
+    username: ${DB_USERNAME:wellnest}
+    password: ${DB_PASSWORD:wellnest}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
