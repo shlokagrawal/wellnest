@@ -7,6 +7,11 @@
 domain; **next up is Day 3-redux**, re-pointing the data model at the new tables. Pace is set to
 *gentle ramp*: CRUD-first, smallest winnable steps, concurrency/AI theory deferred until we hit it.
 
+**Scope (trimmed 2026-06-27):** the plan is the lean, topic-carrying core. Breadth features
+(dashboards, team challenges, SES, JMeter, Prometheus/Grafana, recommendations) are deferred to
+*good-to-have* — see [§ Deferred](#deferred--good-to-have) and the [decision log](./decision-log.md).
+Each cut loses **zero** learning topics.
+
 ---
 
 ## Week 1 — Design & Foundation
@@ -44,8 +49,7 @@ domain; **next up is Day 3-redux**, re-pointing the data model at the new tables
 **Goal:** wearable activity flows through a queue; leaderboards are live.
 - Publish activity events to **SQS**; worker validates, **dedupes (idempotent)**, awards points, updates standings.
 - **DLQ** + retries for poison events.
-- **Redis sorted sets** for real-time challenge + team leaderboards.
-- (Optional) SES notification on reward redemption.
+- **Redis sorted sets** for real-time challenge leaderboards. *(Team standings → deferred.)*
 
 ## Week 5 — Testing, containers, cloud (never cut: deploy)
 **Goal:** tested, containerized, deployed on AWS via IaC.
@@ -62,9 +66,8 @@ domain; **next up is Day 3-redux**, re-pointing the data model at the new tables
 
 ## Week 7 — AI finish + load testing + chaos
 **Goal:** the benefits assistant works; the system is proven under load.
-- **RAG benefits assistant:** retrieval + grounded generation **with citations** + "I don't have that information" fallback.
-- (Optional) personalized recommendations.
-- **k6** load tests; virtual-threads experiment. More chaos drills (queue backup, etc.) + post-mortems.
+- **RAG benefits assistant:** retrieval + grounded generation **with citations** + "I don't have that information" fallback. *(Recommendations → deferred.)*
+- **k6** load tests; virtual-threads experiment. One more chaos drill (queue backup) + post-mortem.
 
 ## Week 8 — React frontend (lighter)
 **Goal:** a thin but real UI over the API.
@@ -82,6 +85,23 @@ domain; **next up is Day 3-redux**, re-pointing the data model at the new tables
 - ⬜ Observability + ≥1 chaos drill + post-mortem
 - ⬜ RAG benefits assistant with citations
 - ✅ Design doc + decision log maintained throughout
+
+## Deferred — good-to-have
+Parked on 2026-06-27 to keep the build lean; **none of these change topic coverage** (each is a
+redundant carrier — see [decision log](./decision-log.md)). Re-add cheapest-first if time allows.
+
+- Personalized recommendations (AI) — covered by the RAG benefits assistant.
+- Team challenges / team standings — covered by the per-challenge leaderboard (Redis sorted set).
+- Employer + admin dashboards (metrics/aggregation) — covered by core multi-tenant CRUD + RBAC.
+- SES email notifications — no new concept beyond SQS/DLQ async.
+- JMeter pass — covered by k6.
+- Prometheus + Grafana — covered by CloudWatch.
+- Extra chaos drills beyond 1–2 — covered by the double-spend (+ one queue-backup) drill.
+- Frontend admin-UI polish — React signal carried by member-facing screens.
+
+*Kept on purpose:* manual activity logging (early points faucet for testing redemption), admin
+void/refund logic (compensating-entry ledger pattern), virtual-threads experiment (only carrier of
+that topic).
 
 ## "Talkable core" milestone
 End of **Week 4** (~40–55 focused hours): auth + multi-tenant CRUD + concurrency-safe redemption +

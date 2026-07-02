@@ -78,16 +78,17 @@ processed twice = awarded once).
 
 ### 3.3 Challenges & leaderboards
 Members join a challenge for a date window; their activity during that window contributes to a
-**real-time leaderboard** (Redis sorted set) and, at challenge end, to points awards. Team
-challenges aggregate member scores into team standings.
+**real-time leaderboard** (Redis sorted set) and, at challenge end, to points awards. *Team
+challenges (aggregating member scores into team standings) are deferred to good-to-have — see
+[decision log](./decision-log.md).*
 
 ### 3.4 AI / RAG flow (Weeks 6–7) — the PercyIQ analog
 - **Benefits assistant (lead AI feature):** member asks "what does my plan cover for physical
   therapy?" → answered from a knowledge base (plan documents, benefits summaries, FAQs, policies)
   via retrieval + grounded generation **with citations**. Returns "I don't have that information" on
   weak retrieval.
-- **Personalized recommendations:** suggest a next challenge / habit nudge based on the member's
-  activity profile.
+- **Personalized recommendations** *(deferred — good-to-have):* suggest a next challenge / habit
+  nudge based on the member's activity profile.
 
 ---
 
@@ -145,9 +146,9 @@ and the **append-only ledger + cached balance** pattern.
 **Points & rewards:** `GET /me/wallet`, `GET /me/ledger`, `GET /rewards`,
 `POST /redemptions` (with `Idempotency-Key` header), `GET /me/redemptions`
 
-**AI:** `POST /assistant/benefits/ask` (RAG), `GET /me/recommendations`
+**AI:** `POST /assistant/benefits/ask` (RAG) — *`GET /me/recommendations` deferred (good-to-have)*
 
-**Employer dashboard:** `GET /employer/dashboard`, `GET /employer/challenges/{id}/results`
+**Employer dashboard** *(deferred — good-to-have):* `GET /employer/dashboard`, `GET /employer/challenges/{id}/results`
 
 **Admin:** `GET /admin/users`, `GET /admin/employers`, `POST /admin/redemptions/{id}/void`
 
@@ -163,15 +164,15 @@ and the **append-only ledger + cached balance** pattern.
 | DB | PostgreSQL + pgvector (primary store + vector store in one) |
 | Cache / locks / leaderboards | Redis (incl. sorted sets) |
 | Async | SQS (with DLQ) |
-| Email / notifications | SES |
+| Email / notifications | SES *(deferred — good-to-have)* |
 | Auth | JWT + role-based access |
 | Frontend | React + MUI (Material UI) (Week 8, lighter) |
 | Containers | Docker → ECS/Fargate, images in ECR |
 | IaC | Terraform |
 | CI/CD | GitHub Actions |
-| Observability | CloudWatch (logs, metrics, alarms); optionally Prometheus + Grafana |
+| Observability | CloudWatch (logs, metrics, alarms) — *Prometheus + Grafana deferred* |
 | Testing | JUnit 5, Mockito, Testcontainers, integration tests |
-| Load testing | k6 (primary), JMeter (one pass) |
+| Load testing | k6 — *JMeter pass deferred* |
 
 **Local dev:** Postgres + Redis run as **native local installs** (not Docker Compose). Versions
 pinned when containerizing for AWS in Week 5; pgvector installed locally in Week 6. See decision log.
@@ -199,7 +200,8 @@ pinned when containerizing for AWS in Week 5; pgvector installed locally in Week
 ```
 
 **Core services:** ECS/Fargate, ECR, RDS, ElastiCache, SQS, S3, IAM, VPC, CloudWatch.
-**Very likely:** SNS, SES, Secrets Manager, API Gateway. **All provisioned via Terraform.**
+**Very likely:** Secrets Manager, API Gateway. **All provisioned via Terraform.**
+*(SNS/SES notifications deferred — good-to-have; shown dashed in the sketch above as future work.)*
 
 ---
 
@@ -213,6 +215,9 @@ pinned when containerizing for AWS in Week 5; pgvector installed locally in Week
 ---
 
 ## 9. If behind, cut in this order
+> Note: the breadth "good-to-have" features were already cut up front (2026-06-27) to keep the build
+> lean — see the [decision log](./decision-log.md) and roadmap. This list is the *next* tier to trim.
+
 1. **Never cut:** concurrency flow (Wk 3), deployment (Wk 5), observability + 1–2 chaos drills (Wk 6–7).
 2. Trim first: frontend polish (keep earn/redeem flow, drop admin UI refinement).
 3. Then: reduce AI to RAG-only (drop personalized recommendations).

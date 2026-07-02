@@ -76,3 +76,45 @@ Format:
   flexible but overkill (extra join) for small, rarely-changing sets.
 - **Revisit if:** A set grows large or needs admin-managed values/metadata at runtime → promote that
   specific column to a lookup table.
+
+### [2026-06-27] Schema: BIGINT identity PKs, global-unique email, TIMESTAMPTZ
+- **Decision:** Primary keys are `BIGINT GENERATED ALWAYS AS IDENTITY` (→ JPA `@GeneratedValue(IDENTITY)`,
+  Java `Long`). `users.email` is **globally** `UNIQUE` (single column). All timestamps are `TIMESTAMPTZ`
+  (→ Java `Instant`); `created_at DEFAULT now()`. FKs and CHECKs are **explicitly named**; `employer_id`
+  columns get a secondary index.
+- **Alternatives considered:** `SERIAL`/`UUID` PKs; `INT` PKs; per-tenant email uniqueness
+  (`UNIQUE(employer_id, email)`); bare `TIMESTAMP`; auto-named constraints; no FK index.
+- **Why:** `IDENTITY` is the SQL-standard successor to legacy `SERIAL` (DB owns the value); `BIGINT`
+  is cheap overflow insurance for fast-growing tables (`activities`, `points_ledger`). `UUID` deferred —
+  wider, worse index locality, no need for client-side IDs yet. Global-unique email keeps login a single
+  `findByEmail` with no tenant disambiguation at the auth boundary (per-tenant is more "correct" B2B but
+  needs employer context *before* auth — not worth it at this scope). `TIMESTAMPTZ`→`Instant` avoids the
+  local-time-read-back-in-another-zone bug. Named constraints make later `ALTER`/`DROP` migrations
+  predictable; Postgres does **not** auto-index FKs, but every multi-tenant query filters `employer_id`.
+- **Revisit if:** A true B2B requirement appears (same person, two employers) → move to per-tenant email;
+  or distributed ID generation is needed → reconsider UUIDs.
+
+### [2026-06-27] Lean scope: defer breadth "good-to-have" features (zero topic loss)
+- **Decision:** Trim the active build to the **topic-carrying core**. Cut the following and park them in
+  the **Good-to-have (deferred)** backlog below. Each was removed *only* because another feature already
+  exercises the same learning topic, so topic coverage is unchanged:
+  - **Personalized recommendations (AI)** — RAG/pgvector/citations covered by the benefits assistant.
+  - **Team challenges / team standings** — Redis sorted sets covered by the per-challenge leaderboard.
+  - **Employer + admin dashboards** (metrics/aggregation endpoints) — multi-tenancy & RBAC covered by core CRUD.
+  - **SES email notifications** — no hard concept beyond the SQS/DLQ async already built.
+  - **JMeter pass** — load testing covered by k6.
+  - **Prometheus + Grafana** — observability covered by CloudWatch.
+  - **Extra chaos drills** (beyond 1–2) — post-mortem skill covered by the double-spend (+ one queue-backup) drill.
+  - **Frontend admin-UI polish** — the "I built React" signal is carried by member-facing screens.
+- **Kept despite looking cuttable:** manual activity logging (trivial; the early "points faucet" to test
+  redemption before SQS lands in Wk 4); admin **void/refund logic** (carries the compensating-entry ledger
+  pattern); the **virtual-threads experiment** (sole carrier of the Java 21 virtual-threads topic — cutting
+  it *would* lose a topic).
+- **Alternatives considered:** Build all breadth (every endpoint + all four Personify pillars); cut deeper
+  (drop virtual threads / manual logging too).
+- **Why:** Lean start. Every cut item is a **redundant carrier** — removing it loses zero topics while
+  shedding ~a week of breadth work, redirected as buffer into the concurrency centerpiece (Wk 3) and the
+  AWS deploy (Wk 5), the two phases that most need slack. The cut items are *demo surface*, not learning —
+  parked, not deleted.
+- **Revisit if:** Ahead of schedule, or an interview demo needs more visible surface — re-add cheapest
+  first: a single employer-dashboard endpoint.
