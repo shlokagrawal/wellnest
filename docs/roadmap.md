@@ -3,9 +3,10 @@
 > 8-week plan. Weeks 1–7 are backend + infra + AI; Week 8 is a lighter React frontend.
 > Companion: [design.md](./design.md) (the system) and [decision-log.md](./decision-log.md) (the why).
 
-**You are here:** Week 1 — Day 1 (design) and Day 2 (env) done and carried over from the previous
-domain; **next up is Day 3-redux**, re-pointing the data model at the new tables. Pace is set to
-*gentle ramp*: CRUD-first, smallest winnable steps, concurrency/AI theory deferred until we hit it.
+**You are here:** Week 1 — Days 1–3 done (design, env, and the first three tables + entities booting
+green under `validate`); **next up is Day 4** — the rest of the data model (`challenge_members`,
+`activities`, points/rewards/redemptions, KB stubs) + Spring Data repositories + seed data. Pace is set
+to *gentle ramp*: CRUD-first, smallest winnable steps, concurrency/AI theory deferred until we hit it.
 
 **Scope (trimmed 2026-06-27):** the plan is the lean, topic-carrying core. Breadth features
 (dashboards, team challenges, SES, JMeter, Prometheus/Grafana, recommendations) are deferred to
@@ -21,11 +22,13 @@ Each cut loses **zero** learning topics.
   - Problem statement, four user roles, core flows, AWS sketch, data model. Decision log started. Repo set up.
 - **Day 2 — Local environment** ✅ *(carries over 100% untouched)*
   - Spring Boot 3 / Java 21 scaffold; native Postgres + Redis; `application.yml`; `/actuator/health` green (db + redis UP).
-- **Day 3 — Data model part 1** ⬅️ *next (small, CRUD-only, no concurrency yet)*
+- **Day 3 — Data model part 1** ✅
   - Migrate `employers`, `users`, `challenges` (+ `Role`, `ChallengeStatus` enums). JPA entities, boot green under `validate`.
 - **Day 4 — Data model part 2**
-  - `challenge_members`, `activities`, `points_wallet`, `points_ledger`, `rewards`, `redemptions` (+ `kb_documents`/`kb_chunks` stubs).
-  - JPA entities + **Spring Data repositories**. Seed test data.
+  - `challenge_members` (M:N), `activities`, `points_wallet` (1:1 + `version`), `points_ledger` (append-only), `rewards` (`employer_id`, `stock_quantity`, `version`), `redemptions` (`idempotency_key`).
+  - New enums: `ActivityType`, `RewardStatus`, `RedemptionStatus`, plus ledger `reason`/`ref_type`.
+  - JPA entities (`@Version`, `@OneToOne`, M:N-as-entity) + **Spring Data repositories**. Seed via `V3__seed.sql`.
+  - *(KB tables `kb_documents`/`kb_chunks` deferred to Week 6 — see decision log 2026-07-06.)*
 - **Day 5 — Review + buffer**
   - Verify schema, clean up, first few unit tests (start the testing habit). Catch up if behind.
 
@@ -61,7 +64,7 @@ Each cut loses **zero** learning topics.
 ## Week 6 — Observability + RAG part 1 (never cut: observability + drills)
 **Goal:** you can see the system; the knowledge base exists.
 - Structured logs + **correlation IDs** threaded through app *and* worker; CloudWatch metrics, dashboards, alarms (error-rate, queue depth, billing).
-- **pgvector** installed; ingest `kb_documents` → `kb_chunks` with embeddings.
+- **pgvector** installed; **create** `kb_documents` + `kb_chunks` (with real `embedding vector(1536)`) in one migration; ingest documents → chunks with embeddings. *(KB tables deferred here from Day 4 — decision log 2026-07-06.)*
 - First **chaos drill** (double-spend under load) + post-mortem.
 
 ## Week 7 — AI finish + load testing + chaos

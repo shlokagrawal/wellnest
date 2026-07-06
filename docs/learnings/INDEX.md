@@ -17,3 +17,4 @@ When you add a note, add a one-line pointer here too.
 
 ## Notes
 - [01 — Data modeling: how to derive tables](01-data-modeling-how-to-derive-tables.md) — the process to go from a problem statement to the exact tables an app needs.
+- [02 — Data modeling: how each table is used](02-data-modeling-how-each-table-is-used.md) — user stories showing when every wellnest table is created, read, and changed in real usage.

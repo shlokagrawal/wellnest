@@ -118,3 +118,85 @@ Format:
   parked, not deleted.
 - **Revisit if:** Ahead of schedule, or an interview demo needs more visible surface — re-add cheapest
   first: a single employer-dashboard endpoint.
+
+### [2026-07-02] created_at: DB-generated (`DEFAULT now()` + `@Generated`) over app-side timestamp
+- **Decision:** `created_at` columns carry `DEFAULT now()` in the migration; entities map the field as
+  `@Column(insertable = false, updatable = false)` + Hibernate `@Generated(event = EventType.INSERT)`.
+  The DB assigns the value on insert; Hibernate omits the column from the INSERT and re-selects it back
+  into the entity afterwards.
+- **Alternatives considered:** Hibernate `@CreationTimestamp` (JVM sets the value at persist time);
+  setting it by hand in service code / `@PrePersist`.
+- **Why:** One source of truth — the database clock — so app inserts and raw seed SQL (Day 4) behave
+  identically; consistent with "Flyway/DB owns the schema." `@Generated(INSERT)` does the read-back so
+  the in-memory entity isn't `null` right after `save()` (which would otherwise surface as a null
+  `createdAt` in API responses). `updatable = false` guarantees a creation timestamp is never rewritten.
+- **Revisit if:** We need app-controlled creation times, or DB/JVM clock skew ever matters.
+
+### [2026-07-02] JPA relationships: `@ManyToOne(fetch = LAZY)` associations over raw FK id fields
+- **Decision:** Model FK columns (`users.employer_id`, `challenges.employer_id`) as
+  `@ManyToOne(fetch = FetchType.LAZY)` associations to the parent entity (`private Employer employer`),
+  with `@JoinColumn(name = "employer_id")` — not as scalar `Long employerId` fields.
+- **Alternatives considered:** A plain `Long employerId` mapped with `@Column` (raw FK id).
+- **Why:** Object navigation (`user.getEmployer()`) and idiomatic JPA association mapping, which the
+  learning goal wants fluency in. **`LAZY` is set explicitly** because `@ManyToOne` defaults to `EAGER`
+  — a well-known over-fetch / N+1 footgun that pulls the parent on every load whether needed or not.
+  The field is named for what it holds (an `Employer` object → `employer`), while the DB column name
+  lives in `@JoinColumn`; field name and column name are deliberately decoupled.
+- **Revisit if:** A specific read-heavy path needs to avoid the join/proxy → use a raw id (or a
+  projection) just there.
+
+### [2026-07-06] `rewards` is a per-employer catalog (gets `employer_id` FK)
+- **Decision:** `rewards` carries an `employer_id` FK (+ index), same shape as `challenges`. Each
+  employer curates and funds its own reward catalog; members only see/redeem their own tenant's rewards.
+- **Alternatives considered:** A single global reward catalog shared across all tenants (no `employer_id`).
+- **Why:** Domain-correct — the employer sponsors the perks and owns the stock; a global catalog leaves
+  "whose budget paid for this stock?" undefined and leaks multi-tenancy. Keeps `rewards` consistent with
+  every other domain table (all `employer_id`-scoped), so the Week 2 "scope every query to the caller's
+  tenant" rule applies uniformly. Adds a tenant-authorization check to the redemption path (you may only
+  redeem *your* employer's rewards) — good practice — at the cost of one FK + one index.
+- **Revisit if:** A cross-tenant/marketplace reward model is ever wanted → introduce a global catalog
+  alongside the per-employer one.
+
+### [2026-07-06] Defer the entire KB/RAG subsystem (`kb_documents`, `kb_chunks`) to Week 6
+- **Decision:** Do **not** create the KB tables in Day 4. The whole RAG schema — `kb_documents`,
+  `kb_chunks`, `CREATE EXTENSION vector`, and the real `embedding vector(1536)` column — lands together
+  in one Week 6 migration, at the point RAG is actually built.
+- **Alternatives considered:** Create stub KB tables now (no vector column) and `ALTER` in the embedding
+  column in Week 6; create the real vector column now (requires installing pgvector locally today).
+- **Why:** The KB tables are an **isolated island** — no core-domain table has an FK into them, so there
+  is zero coupling reason to create them early (the usual "make it exist so FKs resolve" argument doesn't
+  apply). Flyway is append-only, so deferral is free and *cleaner*: the RAG schema arrives as one coherent
+  unit with the vector column real from birth, instead of a stub-now/`ALTER`-later split. Keeps pgvector
+  (a compile/install yak-shave on Intel macOS) off the critical path until it's genuinely needed. Same
+  lean-scope philosophy as the 2026-06-27 cut, applied at the schema level (YAGNI). Supersedes the earlier
+  "11 tables / KB stubs in Day 4" plan.
+- **Revisit if:** Never expected to reverse; if some core feature unexpectedly needs to reference KB data
+  before Week 6, create the tables then.
+
+### [2026-07-06] `points_ledger` is append-only; `reason` and `ref_type` are enums
+- **Decision:** `points_ledger` is an **append-only** truth table — rows are never `UPDATE`d or `DELETE`d.
+  A balance change is one immutable row with a signed `delta`; the wallet's cached `balance` must equal
+  `SUM(delta)` per user (the invariant). Reversals use the **compensating-entry** pattern: an admin
+  void/refund appends an equal-and-opposite row rather than editing the original. Both `reason`
+  (`EARN`/`REDEEM`/`VOID`/`REFUND`) and `ref_type` (`ACTIVITY`/`REDEMPTION`/…) are typed enums
+  (`VARCHAR + CHECK` ↔ `@Enumerated(STRING)`); `ref_type` + `ref_id` form a polymorphic pointer to the
+  originating row. (Exact enum members finalized when the entities are written.)
+- **Alternatives considered:** Mutable ledger (edit/delete rows); free-text `reason`/`ref_type`.
+- **Why:** Append-only gives an auditable, reconstructable money history — the balance can always be
+  re-derived from `SUM(delta)`, and no past fact is ever destroyed. Code *branches* on `reason`/`ref_type`
+  (a `REFUND` accounts differently than an `EARN`), so they must be closed types, not typo-prone strings;
+  the CHECK is a real guardrail on the one table where a bad, un-editable row is most costly. Consistent
+  with the project-wide `VARCHAR + CHECK` enum decision (2026-06-18).
+- **Revisit if:** An enum set needs runtime-managed values → promote that column to a lookup table.
+
+### [2026-07-06] Seed data via versioned `V3__seed.sql`
+- **Decision:** Dev seed/fixture rows are inserted by a versioned Flyway migration `V3__seed.sql` (runs
+  once, after `V2`, in FK-safe order: employer → users → challenges → rewards → …).
+- **Alternatives considered:** Repeatable `R__seed.sql` (re-runs on checksum change, needs idempotent
+  `ON CONFLICT` inserts); manual pgAdmin inserts.
+- **Why:** Simplest thing that works — automatic on boot, deterministic order, no idempotency ceremony.
+  Travels to a fresh AWS RDS identically at deploy (Week 5), unlike manual inserts. Repeatable migrations
+  are for often-tweaked reference data and force every insert to be idempotent — unnecessary for throwaway
+  fixtures right now.
+- **Revisit if:** Fixtures start needing frequent reshaping during Weeks 2–3 → move them out of committed
+  migration history into a local-only `data.sql` / `@Profile("dev")` seeder, keeping `V__` for structure.
